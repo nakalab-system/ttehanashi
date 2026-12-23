@@ -1,9 +1,10 @@
+import {recent} from '../live.js';
 import {randomUUID} from 'node:crypto';
 import items from '../articles.mjs';
 export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store');
  const region=new URL(req.url,'http://localhost').searchParams.get('region')==='fukuoka'?'fukuoka':'saga';
- const list=items.filter(a=>a.region===region);
+ const live=await recent(region);const list=[...live,...items.filter(a=>a.region===region&&!live.some(x=>x.id===a.id))];
  const url=process.env.UPSTASH_REDIS_REST_URL,token=process.env.UPSTASH_REDIS_REST_TOKEN;
  const localOnly=!url&&!token;
  if(!localOnly&&(!url||!token))return res.status(503).json({});
@@ -24,7 +25,7 @@ export default async function handler(req,res){
  const all=await r.json();if(all.some(x=>x.error))return res.status(503).json({});
  results=all.slice(-list.length);
  }
- res.status(200).json({published:true,localOnly,state:{},items:list.map((a,i)=>{
+ return res.status(200).json({published:true,localOnly,state:{},items:list.map((a,i)=>{
  const flat=results[i]?.result||[],total=flat.length/2;
  let yes=0,mine=null;
  for(let j=0;j<flat.length;j+=2){if(flat[j]===who)mine=flat[j+1];if(flat[j+1]==='yes')yes++}
